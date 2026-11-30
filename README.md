@@ -16,6 +16,10 @@ Contenu de `Data-PvP.lua`, par HV : `items` (prix le plus bas et quantité par o
 
 Adresse lue par le compagnon : `https://raw.githubusercontent.com/<compte>/goldmaster-prix/data/Data-PvP.lua`
 
+## Les versions de GoldMaster (branche `release`)
+
+La branche `release` contient les versions de l'addon et de son compagnon, que les compagnons installés téléchargent tout seuls : `latest.json` et sa signature (`latest.json.sig`), le zip de l'addon, celui du compagnon, et le paquet d'installation (`GoldMaster-Installation-X.Y.Z.zip`). Un compagnon n'installe rien dont la signature ne correspond pas à sa clé publique. Publiée par `build/publish_release.py` du dépôt de l'addon.
+
 ## Mise en place (une seule fois)
 
 1. Créer sur GitHub un dépôt **public** `goldmaster-prix` et y pousser `main`.
