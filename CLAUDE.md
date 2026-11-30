@@ -1,6 +1,6 @@
 # goldmaster-prix : consignes pour Claude
 
-Ce dépôt collecte toutes les heures, sans PC allumé (GitHub Actions), les prix de l'hôtel des ventes de WoW Forever (serveur JcJ) depuis l'API Blizzard, et les publie sur la branche `data` pour l'addon **GoldMaster** (dépôt privé `wow-addons` de nsollier). Repris de `craftmaster-prix` (Benoit, avec son accord). Réponds en français.
+Ce dépôt collecte toutes les heures, sans PC allumé (GitHub Actions), les prix de l'hôtel des ventes de WoW Forever (serveur JcJ) depuis l'API Blizzard, et les publie sur la branche `data` pour l'addon **GoldMaster** (dépôt privé `wow-addons` de nsollier). Réponds en français.
 
 ## Ce qui ne change pas sans décision de l'utilisateur
 Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la main avant de pousser).

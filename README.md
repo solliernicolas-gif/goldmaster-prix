@@ -2,8 +2,6 @@
 
 Prix des hôtels des ventes de **WoW Forever** (Europe), collectés toutes les heures depuis l'API officielle de Blizzard pour l'addon **GoldMaster**.
 
-Repris du dépôt `craftmaster-prix` de Benoit (avec son accord) : même calcul, même format, sous le nom `GoldMasterData`.
-
 **Ce dépôt est public** (les minutes de GitHub Actions sont illimitées pour un dépôt public) : il ne contient que le script de collecte et les prix. Jamais de données de recettes, jamais d'identifiant Blizzard.
 
 ## Les fichiers (branche `data`, réécrite à chaque passage)

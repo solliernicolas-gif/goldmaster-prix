@@ -1,7 +1,5 @@
 """Prix des hotels des ventes de WoW Forever pour GoldMaster.
 
-Repris du depot craftmaster-prix de Benoit (avec son accord), adapte pour GoldMaster.
-
 Lance plusieurs fois par heure par GitHub Actions (.github/workflows/prix.yml),
 sans qu'aucun PC ne soit allume. Telecharge les hotels du serveur JcJ (PvP)
 depuis l'API officielle de Blizzard, garde les prix les plus bas des KEEP_DAYS
@@ -360,7 +358,7 @@ def prof_string(prof_key, day):
 
 
 def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None):
-    """Le meme format que CraftMasterData (lu par GoldMaster sous le nom GoldMasterData), plus l'origine
+    """Le fichier lu par GoldMaster (GoldMasterData), avec l'origine
     (src, gen), la duree gardee (keep) et la couverture par jour (cov)."""
     day = now // 86400
     out = ['-- Prix publies par goldmaster-prix (API Blizzard). Ne pas modifier.',
