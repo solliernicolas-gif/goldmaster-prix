@@ -4,18 +4,18 @@
  "zip": "GoldMaster-0.3.16.zip",
  "sha256": "9c0a40696acb7e32950cb907dc443338e316e238532a2873a20be0684e444e4b",
  "companion": {
-  "version": "1.2",
-  "zip": "GoldMaster-Companion-a37fae76cb87.zip",
-  "sha256": "a37fae76cb87dcc2c36df259c5344b57b4a5684fdbf43e338649db9302a27a6a",
+  "version": "1.3",
+  "zip": "GoldMaster-Companion-91cc8daa37fb.zip",
+  "sha256": "91cc8daa37fb50c978b02490a325e86975417679d1cf8ac52c5d6ecf8a3df6c6",
   "files": {
-   "Companion/COMPAGNON": "c1129407522e09fd7197abb808a72c42fe7f3b5939417d3226c7c468cd2092bf",
+   "Companion/COMPAGNON": "25eb1b956396aab12dc89098a663419d6e6666a5323f09360e1bc77344205078",
    "Companion/Desinstaller.cmd": "b64b96e9efd75a60a605bdf9cc158e0d576bbb51713fdfedf506a4615b13396a",
    "Companion/GoldMaster.ico": "425496cd740ad533a6848b592253d19ec3a444db3d99a1e517cf53c0eaba561d",
    "Companion/GoldMasterEchange.ps1": "b4fd310713ca187645b95d0da5f2f6f36488466dbbedb8e8ce9f26b6a0d789db",
    "Companion/GoldMasterSync.ps1": "c2ec5f32bae1e3775414ef22ece35e7e6507dc604021237397d2a47e665d6d57",
    "Companion/GoldMasterUpdate.ps1": "f453a4e3d1f91a69d51a1fa911e9144709419a3c9fb80a84b4a8600686b1f57f",
    "Companion/Icone.cs": "03abe1101dfa4cd234a5964e506047036e4d53801b58a55ff48f725a36515820",
-   "Companion/IconeCompile.ps1": "7481c1afbeb904e1f24867d3eb896d86eb070a64640993337bfe84d9013d0621",
+   "Companion/IconeCompile.ps1": "34228f9a7f9a48d2def2d0d58e6a8d74c2dee06f8ab01a2588cb19d1a056e34e",
    "Companion/Install.ps1": "80c4adc1208fb5a549f761ae542ed696f9e7bff751647910e94178faabf01c60",
    "Companion/Installer.cmd": "f698c13f035908e7b395e4018efad39d419497785a8a88cf766650b77ccc3297",
    "Companion/Lancer.cmd": "b7755df95eddf5ffbd3458a363ab408bc76c0c1369b37a359a2dafd51d5286fd",
@@ -28,5 +28,5 @@
   }
  },
  "install": "GoldMaster-Installation-0.3.16.zip",
- "published": "2026-11-30T17:19:50Z"
+ "published": "2026-11-30T20:14:58Z"
 }
