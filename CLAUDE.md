@@ -1,0 +1,19 @@
+# goldmaster-prix : consignes pour Claude
+
+Ce dépôt collecte toutes les heures, sans PC allumé (GitHub Actions), les prix de l'hôtel des ventes de WoW Forever (serveur JcJ) depuis l'API Blizzard, et les publie sur la branche `data` pour l'addon **GoldMaster** (dépôt privé `wow-addons` de nsollier). Repris de `craftmaster-prix` (Benoit, avec son accord). Réponds en français.
+
+## Ce qui ne change pas sans décision de l'utilisateur
+Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la main avant de pousser).
+- Serveur JcJ (`RULESETS`), 2 HV : Horde (113) et commune (116).
+- 14 jours glissants (`KEEP_DAYS`) : GoldMaster est calibré dessus.
+- Le workflow se relance lui-même (job `relais`) ; on ne supprime ni `relais`, ni `workflow_dispatch`, ni le `push` sur `fetch.py` / `prix.yml`.
+- On ne publie que s'il y a une photo nouvelle ; `push --force` vers `data` SEULEMENT, jamais vers `main`.
+- Format de `Data-PvP.lua` lu par GoldMaster : en-tête `GoldMasterData = { v = 1, ...`, par HV `id`, `at`, `cov`, `items`, `lows`, `depth`, `prof`, `sales`. On peut ajouter des champs, jamais en retirer ni changer le sens d'un existant.
+
+## Sécurité
+- Le dépôt est **public** : rien d'autre que le script, ses tests et les prix. Jamais de données de recettes (sans licence), jamais de nom de personnage.
+- Les secrets `BLIZZARD_CLIENT_ID` et `BLIZZARD_CLIENT_SECRET` sont dans l'environnement GitHub `prix` ; ils ne sont jamais écrits, affichés ni envoyés, et c'est l'utilisateur qui les saisit.
+
+## Méthode
+- Ne jamais commiter ni pousser sans l'accord de l'utilisateur. Jamais de `push --force` sur `main`, ni `reset --hard`, `checkout -f`, `clean`.
+- Après un push : regarder le passage dans l'onglet Actions (vert, branche `data` mise à jour).
