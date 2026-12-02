@@ -1,9 +1,13 @@
-"""Essai ponctuel : l'API Blizzard donne-t-elle les metiers et les recettes de WoW Forever ?
+"""Essai ponctuel : comment relier les recettes de l'API Blizzard a celles du jeu (WoW Forever).
 
 Lance a la main depuis l'onglet Actions (workflow "Essai recettes", bouton Run workflow).
 Ne publie rien et n'ecrit aucun fichier. Le journal du passage est public (depot public) : il
-n'affiche que des codes HTTP, des nombres et des NOMS DE CHAMPS, jamais le contenu d'une recette
-(donnees sans licence : jamais dans ce depot ni dans ses journaux).
+n'affiche que des codes HTTP et des NUMEROS (recette, objet), jamais un nom ni un contenu.
+
+1. Le numero d'une recette de l'API est-il celui du sort du jeu ? Pour quelques sorts connus,
+   l'objet fabrique rendu par /data/wow/recipe/<numero du sort> (attendu a cote).
+2. Un plan dit-il le numero de la recette qu'il apprend ? (preview_item.recipe)
+3. La recherche d'objets marche-t-elle (tous les plans, sans les connaitre a l'avance) ?
 
 Identifiants : les secrets BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET de l'environnement "prix".
 """
@@ -16,9 +20,11 @@ import urllib.parse
 import urllib.request
 
 REGION = os.environ.get('REGION', 'eu').lower()
-NAMESPACES = ['static-forever-' + REGION, 'static-classic1x-' + REGION, 'static-classic-' + REGION]
-ITEM_CLOTH = 2589      # un objet ordinaire (etoffe)
-ITEM_PLAN = 2598       # un objet-recette (patron)
+NS = 'static-forever-' + REGION
+# numero du sort dans le jeu -> objet fabrique attendu
+SPELLS = {2963: 2996, 2387: 2570, 4097: 4456, 18451: 14106, 8238: 6657}
+# plan -> numero du sort qu'il apprend, d'apres le jeu
+PLANS = {13288: 4097, 14506: 18451, 6661: 8238}
 
 
 def token():
@@ -29,9 +35,10 @@ def token():
         return json.load(r)['access_token']
 
 
-def get(path, ns, tok):
-    """(code HTTP, objet JSON ou None)"""
-    url = 'https://%s.api.blizzard.com%s?%s' % (REGION, path, urllib.parse.urlencode({'namespace': ns, 'locale': 'fr_FR'}))
+def get(path, tok, extra=None):
+    q = {'namespace': NS, 'locale': 'fr_FR'}
+    q.update(extra or {})
+    url = 'https://%s.api.blizzard.com%s?%s' % (REGION, path, urllib.parse.urlencode(q))
     req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + tok, 'Accept-Encoding': 'gzip'})
     try:
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -43,43 +50,27 @@ def get(path, ns, tok):
         return e.code, None
 
 
-def keys(o):
-    return sorted(o.keys()) if isinstance(o, dict) else type(o).__name__
-
-
 def main():
     tok = token()
-    for ns in NAMESPACES:
-        print('=== espace', ns)
-        code, idx = get('/data/wow/profession/index', ns, tok)
-        profs = (idx or {}).get('professions') or []
-        print('metiers : HTTP %s, %d metier(s)' % (code, len(profs)))
-        if profs:
-            pid = profs[0].get('id')
-            code, p = get('/data/wow/profession/%s' % pid, ns, tok)
-            tiers = (p or {}).get('skill_tiers') or []
-            print('un metier : HTTP %s, champs %s, %d palier(s)' % (code, keys(p), len(tiers)))
-            if tiers:
-                code, t = get('/data/wow/profession/%s/skill-tier/%s' % (pid, tiers[0].get('id')), ns, tok)
-                cats = (t or {}).get('categories') or []
-                recipes = [r for c in cats for r in (c.get('recipes') or [])]
-                print('un palier : HTTP %s, %d categorie(s), %d recette(s)' % (code, len(cats), len(recipes)))
-                if recipes:
-                    code, r = get('/data/wow/recipe/%s' % recipes[0].get('id'), ns, tok)
-                    print('une recette : HTTP %s, champs %s' % (code, keys(r)))
-                    if isinstance(r, dict):
-                        print('  composants : %d, objet fabrique : %s, quantite : %s' % (
-                            len(r.get('reagents') or []), 'oui' if r.get('crafted_item') else 'non',
-                            'oui' if r.get('crafted_quantity') else 'non'))
-        for label, iid in (('objet ordinaire', ITEM_CLOTH), ('objet-recette', ITEM_PLAN)):
-            code, it = get('/data/wow/item/%d' % iid, ns, tok)
-            print('%s : HTTP %s, champs %s' % (label, code, keys(it)))
-            if isinstance(it, dict):
-                pv = it.get('preview_item') or {}
-                print('  qualite : %s, classe : %s, apercu : %s' % (
-                    'oui' if it.get('quality') else 'non', 'oui' if it.get('item_class') else 'non', keys(pv)))
-                if pv.get('recipe') or pv.get('spells'):
-                    print('  l\'objet-recette dit quelle recette il apprend : oui')
+    print('=== 1. numero de recette = numero du sort ?')
+    for sid, want in SPELLS.items():
+        code, r = get('/data/wow/recipe/%d' % sid, tok)
+        got = ((r or {}).get('crafted_item') or {}).get('id')
+        print('sort %d : HTTP %s, objet fabrique %s (attendu %d) %s' % (sid, code, got, want, 'OK' if got == want else '--'))
+    print('=== 2. un plan dit-il quelle recette il apprend ?')
+    for item, sid in PLANS.items():
+        code, it = get('/data/wow/item/%d' % item, tok)
+        rec = ((it or {}).get('preview_item') or {}).get('recipe') or {}
+        rid = (rec.get('reagents') and None) or ((rec.get('id')) if isinstance(rec, dict) else None)
+        req = ((it or {}).get('preview_item') or {}).get('requirements') or {}
+        print('plan %d : HTTP %s, champs de recipe %s, numero %s (sort du jeu %d), exigences %s' % (
+            item, code, sorted(rec.keys()) if isinstance(rec, dict) else rec, rid, sid, sorted(req.keys()) if isinstance(req, dict) else req))
+    print('=== 3. recherche des plans (classe 9 : recettes)')
+    code, s = get('/data/wow/search/item', tok, {'item_class.id': '9', '_pageSize': '100', 'orderby': 'id'})
+    print('recherche : HTTP %s, total %s, pages %s, sur cette page %s' % (
+        code, (s or {}).get('maxPageSize') and (s or {}).get('pageCount'), (s or {}).get('pageCount'), len((s or {}).get('results') or [])))
+    if s:
+        print('  champs %s' % sorted(s.keys()))
 
 
 if __name__ == '__main__':
