@@ -1,0 +1,61 @@
+name: Recettes des metiers (API Blizzard)
+
+# Une fois par jour (et a la main) : les recettes de WoW Forever, lues dans l'API officielle de
+# Blizzard (recettes.py), publiees sur la branche data a cote des prix (Recettes.lua). Rien n'est
+# republie si elles n'ont pas change. Meme groupe que les prix : jamais deux publications a la fois.
+on:
+  schedule:
+    - cron: '40 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['recettes.py', '.github/workflows/recettes.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  recettes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    environment: prix
+    concurrency:
+      group: prix
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Etat precedent (branche data)
+        run: |
+          mkdir -p out
+          if git fetch --depth 1 origin data 2>/dev/null; then
+            git --work-tree=out checkout origin/data -- . 2>/dev/null || true
+            git reset -q
+          fi
+
+      - name: Lire les recettes
+        id: rec
+        env:
+          BLIZZARD_CLIENT_ID: ${{ secrets.BLIZZARD_CLIENT_ID }}
+          BLIZZARD_CLIENT_SECRET: ${{ secrets.BLIZZARD_CLIENT_SECRET }}
+          REGION: eu
+        run: python3 recettes.py
+
+      - name: Publier sur la branche data (sans historique git)
+        if: steps.rec.outputs.changed == '1'
+        run: |
+          cd out
+          git init -q -b data
+          git config user.name "goldmaster-prix"
+          git config user.email "actions@users.noreply.github.com"
+          git add .
+          git commit -q -m "Recettes du $(date -u '+%Y-%m-%d %H:%M') UTC"
+          git push -q --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+
+      - name: Resume
+        if: always()
+        run: |
+          {
+            echo "### Recettes des metiers"
+            echo "- Publication : ${{ steps.rec.outputs.changed == '1' && 'oui (recettes nouvelles)' || 'non (rien de nouveau ou erreur)' }}"
+          } >> "$GITHUB_STEP_SUMMARY"

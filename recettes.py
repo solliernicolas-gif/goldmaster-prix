@@ -1,0 +1,196 @@
+"""Recettes des metiers de WoW Forever pour GoldMaster, depuis l'API officielle de Blizzard.
+
+Lance une fois par jour par GitHub Actions (.github/workflows/recettes.yml), sans PC allume.
+Lit dans l'espace statique de Forever (static-forever-<region>) :
+  - chaque metier, ses paliers, et chaque recette : composants, objet fabrique, quantite ;
+  - chaque objet-recette (plan, patron, formule...) : la recette qu'il apprend (son objet
+    fabrique et ses composants), le niveau de metier demande, sa qualite et son prix d'achat.
+Ecrit Recettes.lua, publie sur la branche data a cote des prix, que le compagnon GoldMaster
+recopie dans l'addon GoldMaster_Data. On ne republie que si les recettes ont change.
+
+Les numeros des recettes de l'API ne sont PAS ceux du jeu (sorts) : GoldMaster relie les deux par
+l'objet fabrique et les composants (la "signature" d'une recette), les memes des deux cotes.
+
+Format de Recettes.lua (une ligne par recette, une par plan, champs separes par des virgules) :
+  GoldMasterRecipes = { v = 1, at = <heure>, gen = "<empreinte>", region = "eu",
+    profs = "<metier>=<nom>;...",
+    recipes = "<recette>=<metier>,<objet fabrique>,<quantite min>,<quantite max>,<objet>:<n>/<objet>:<n>...;...",
+    plans = "<objet-recette>=<recette>,<qualite 0-5>,<niveau de metier>,<prix d'achat>;..." }
+  Un plan dont la recette n'a pas ete reliee garde <recette> = 0.
+
+Identifiants : secrets BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET. Python 3, bibliotheque standard.
+"""
+import base64
+import gzip
+import hashlib
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+REGION = os.environ.get('REGION', 'eu').lower()
+OUT = os.environ.get('OUT', 'out')
+NS = 'static-forever-' + REGION
+QUALITY = {'POOR': 0, 'COMMON': 1, 'UNCOMMON': 2, 'RARE': 3, 'EPIC': 4, 'LEGENDARY': 5}
+RECIPE_CLASS = 9          # classe d'objet : recettes
+SUBCLASSES = range(0, 13) # sous-classes (livre, travail du cuir, couture...) : une recherche chacune
+
+
+def log(msg):
+    print(time.strftime('%H:%M:%S'), msg, flush=True)
+
+
+def token():
+    auth = base64.b64encode(('%s:%s' % (os.environ['BLIZZARD_CLIENT_ID'], os.environ['BLIZZARD_CLIENT_SECRET'])).encode()).decode()
+    req = urllib.request.Request('https://oauth.battle.net/token', data=b'grant_type=client_credentials',
+                                 headers={'Authorization': 'Basic ' + auth, 'Content-Type': 'application/x-www-form-urlencoded'})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return json.load(r)['access_token']
+
+
+def get(path, tok, extra=None):
+    """L'objet JSON, None pour un 404 ; reessaie sur 429 et 5xx."""
+    q = {'namespace': NS, 'locale': 'fr_FR'}
+    q.update(extra or {})
+    url = 'https://%s.api.blizzard.com%s?%s' % (REGION, path, urllib.parse.urlencode(q))
+    for attempt in range(5):
+        req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + tok, 'Accept-Encoding': 'gzip'})
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+                if r.headers.get('Content-Encoding') == 'gzip':
+                    raw = gzip.decompress(raw)
+                return json.loads(raw)
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                return None
+            if e.code in (429, 500, 502, 503, 504) and attempt < 4:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise
+        except urllib.error.URLError:
+            if attempt < 4:
+                time.sleep(2 * (attempt + 1))
+                continue
+            raise
+    return None
+
+
+def signature(item, reagents):
+    """Ce qui relie une recette de l'API a celle du jeu : l'objet fabrique et ses composants."""
+    parts = sorted('%d:%d' % (r[0], r[1]) for r in reagents)
+    return '%d|%s' % (item or 0, '/'.join(parts))
+
+
+def reagents_of(lst):
+    out = []
+    for r in lst or ():
+        rid = ((r.get('reagent') or r.get('item') or {}).get('id'))
+        n = r.get('quantity') or 0
+        if rid and n:
+            out.append((int(rid), int(n)))
+    return out
+
+
+def quantity(q):
+    q = q or {}
+    if 'value' in q:
+        return int(q['value']), int(q['value'])
+    lo = int(q.get('minimum') or 1)
+    return lo, int(q.get('maximum') or lo)
+
+
+def collect(tok, getter=get):
+    profs, recipes, plans = {}, {}, {}
+    idx = getter('/data/wow/profession/index', tok) or {}
+    for p in idx.get('professions') or ():
+        pid = p.get('id')
+        detail = getter('/data/wow/profession/%d' % pid, tok) or {}
+        profs[pid] = detail.get('name') or p.get('name') or ''
+        for tier in detail.get('skill_tiers') or ():
+            t = getter('/data/wow/profession/%d/skill-tier/%d' % (pid, tier['id']), tok) or {}
+            for cat in t.get('categories') or ():
+                for rec in cat.get('recipes') or ():
+                    r = getter('/data/wow/recipe/%d' % rec['id'], tok)
+                    if not r:
+                        continue
+                    item = (r.get('crafted_item') or {}).get('id') or 0
+                    lo, hi = quantity(r.get('crafted_quantity'))
+                    recipes[rec['id']] = (pid, int(item), lo, hi, reagents_of(r.get('reagents')))
+        log('metier %d : %d recette(s) en tout' % (pid, len(recipes)))
+    bysig = {}
+    for rid, r in recipes.items():
+        bysig.setdefault(signature(r[1], r[4]), rid)
+    # les objets-recettes : une recherche par sous-classe (une recherche s'arrete a 1000 resultats)
+    seen = set()
+    for sub in SUBCLASSES:
+        page = 1
+        while True:
+            s = getter('/data/wow/search/item', tok, {'item_class.id': str(RECIPE_CLASS), 'item_subclass.id': str(sub),
+                                                     '_pageSize': '100', '_page': str(page), 'orderby': 'id'}) or {}
+            for res in s.get('results') or ():
+                iid = ((res.get('data') or {}).get('id'))
+                if iid:
+                    seen.add(int(iid))
+            if page >= (s.get('pageCount') or 1):
+                break
+            page += 1
+    for iid in sorted(seen):
+        it = getter('/data/wow/item/%d' % iid, tok)
+        if not it:
+            continue
+        pv = it.get('preview_item') or {}
+        rec = pv.get('recipe') or {}
+        item = ((rec.get('item') or {}).get('id')) or 0
+        rid = bysig.get(signature(item, reagents_of(rec.get('reagents')))) or 0
+        skill = (((pv.get('requirements') or {}).get('skill') or {}).get('level')) or 0
+        q = QUALITY.get(((it.get('quality') or {}).get('type')) or '', 1)
+        plans[iid] = (rid, q, int(skill), int(it.get('purchase_price') or 0))
+    log('%d objet(s)-recette, %d relie(s) a leur recette' % (len(plans), sum(1 for p in plans.values() if p[0])))
+    return profs, recipes, plans
+
+
+def lua_text(profs, recipes, plans, at):
+    def esc(s):
+        return s.replace('\\', '\\\\').replace('"', '\\"').replace(';', ',').replace('=', '-')
+    p = ';'.join('%d=%s' % (k, esc(v)) for k, v in sorted(profs.items()))
+    r = ';'.join('%d=%d,%d,%d,%d,%s' % (k, v[0], v[1], v[2], v[3], '/'.join('%d:%d' % x for x in v[4]))
+                 for k, v in sorted(recipes.items()))
+    pl = ';'.join('%d=%d,%d,%d,%d' % (k, v[0], v[1], v[2], v[3]) for k, v in sorted(plans.items()))
+    gen = hashlib.sha256((p + '#' + r + '#' + pl).encode()).hexdigest()[:16]
+    body = ('-- Recettes des metiers de WoW Forever, depuis l\'API Blizzard (goldmaster-prix). Ne pas modifier.\n'
+            'GoldMasterRecipes = { v = 1, at = %d, gen = "%s", region = "%s",\nprofs = "%s",\nrecipes = "%s",\nplans = "%s" }\n'
+            % (at, gen, REGION, p, r, pl))
+    return body, gen
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    path = os.path.join(OUT, 'Recettes.lua')
+    tok = token()
+    profs, recipes, plans = collect(tok)
+    if not recipes:
+        log('aucune recette lue : rien n\'est ecrit')
+        sys.exit(1)
+    body, gen = lua_text(profs, recipes, plans, int(time.time()))
+    old = ''
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as f:
+            old = f.read()
+    changed = ('gen = "%s"' % gen) not in old
+    if changed:
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(body)
+    log('%d metier(s), %d recette(s), %d plan(s) ; %s' % (len(profs), len(recipes), len(plans),
+                                                           'nouvelles recettes' if changed else 'rien de nouveau'))
+    gh = os.environ.get('GITHUB_OUTPUT')
+    if gh:
+        with open(gh, 'a') as f:
+            f.write('changed=%d\n' % (1 if changed else 0))
+
+
+if __name__ == '__main__':
+    main()
