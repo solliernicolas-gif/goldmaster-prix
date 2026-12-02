@@ -52,7 +52,7 @@ class Recettes(unittest.TestCase):
     def test_plans_linked_by_signature(self):
         self.assertEqual(self.plans[2598], (102, 2, 40, 400), 'le plan relie a sa recette par objet fabrique et composants (dans le desordre)')
         self.assertEqual(self.plans[9999][0], 0, 'un plan sans recette connue : 0')
-        self.assertEqual(self.plans[2599][0], 101, 'composants absents, objet range plus profond : relie par l'objet fabrique seul (une seule recette le fait)')
+        self.assertEqual(self.plans[2599][0], 101, 'composants absents, objet range plus profond : relie par l objet fabrique seul (une seule recette le fait)')
 
     def test_lua_text(self):
         body, gen = recettes.lua_text(self.profs, self.recipes, self.plans, 123)
