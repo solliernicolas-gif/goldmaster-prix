@@ -1,18 +1,18 @@
 {
  "name": "GoldMaster",
- "version": "0.3.35",
- "zip": "GoldMaster-0.3.35.zip",
- "sha256": "d733f1a92617cbe75529c3fb3ce4d03dd9342c727bbb42e26791f1ed0b5c95f0",
+ "version": "0.3.36",
+ "zip": "GoldMaster-0.3.36.zip",
+ "sha256": "4111bf5cba3fb9949bdb526992c698e4e8cb088305d848a605541c88eb97178b",
  "companion": {
-  "version": "1.4",
-  "zip": "GoldMaster-Companion-857187c4321b.zip",
-  "sha256": "857187c4321b9728cfd8c473f98e0c199a07839465f122e50b902f94ed5d8571",
+  "version": "1.5",
+  "zip": "GoldMaster-Companion-019393f51b79.zip",
+  "sha256": "019393f51b795b57592c3dfa5514daecc705dcc5f4ed93a8a5bb0f579e493a9d",
   "files": {
-   "Companion/COMPAGNON": "2e8516fe8eade72d519ce204c2c296bf838589585c14d28170e1621bd10e4dc4",
+   "Companion/COMPAGNON": "88c807d5cb6bc25d321bf09c4ac5b7689d6cbc90f5d5da213d13accee1edf501",
    "Companion/Desinstaller.cmd": "b64b96e9efd75a60a605bdf9cc158e0d576bbb51713fdfedf506a4615b13396a",
    "Companion/GoldMaster.ico": "425496cd740ad533a6848b592253d19ec3a444db3d99a1e517cf53c0eaba561d",
    "Companion/GoldMasterEchange.ps1": "b4fd310713ca187645b95d0da5f2f6f36488466dbbedb8e8ce9f26b6a0d789db",
-   "Companion/GoldMasterSync.ps1": "c2ec5f32bae1e3775414ef22ece35e7e6507dc604021237397d2a47e665d6d57",
+   "Companion/GoldMasterSync.ps1": "2fd97b6e3626fae2a78a9008f122b2cc066439bd2833eefb2903758cb0a625ca",
    "Companion/GoldMasterUpdate.ps1": "f453a4e3d1f91a69d51a1fa911e9144709419a3c9fb80a84b4a8600686b1f57f",
    "Companion/Icone.cs": "03abe1101dfa4cd234a5964e506047036e4d53801b58a55ff48f725a36515820",
    "Companion/IconeCompile.ps1": "856146b1377135f5b73b9d3375280981597bb47764328c859ef622c422b11b59",
@@ -24,9 +24,9 @@
    "Companion/VERSION": "f1b2f662800122bed0ff255693df89c4487fbdcf453d3524a42d4ec20c3d9c04",
    "Companion/Verifier.ps1": "a505e3624c7005cfc35a70e02b8f6468b0ed2dfa390d69bf270133bcdbf638b3",
    "Companion/release-key.pub.xml": "0dbc64dfa6543edc22f6676401c77b48504e6b3b0f8dc6982210106d98559eba",
-   "GoldMaster_Data.toc": "efe7a4cee56be9cba6c3c6738c84992a954e44623724fb5f17589e5d7b61304d"
+   "GoldMaster_Data.toc": "850761ff9caa107192eb6c46fa4d344e60e6d6be40ebaff3db77d7308fa6da3b"
   }
  },
- "install": "GoldMaster-Installation-0.3.35.zip",
- "published": "2026-12-02T06:17:25Z"
+ "install": "GoldMaster-Installation-0.3.36.zip",
+ "published": "2026-12-02T14:09:30Z"
 }
