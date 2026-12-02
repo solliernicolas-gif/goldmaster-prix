@@ -24,6 +24,8 @@ API = {
                             'preview_item': {'recipe': {'item': {'id': 4316},
                                                         'reagents': [{'reagent': {'id': 2320}, 'quantity': 1}, {'reagent': {'id': 2996}, 'quantity': 3}]},
                                              'requirements': {'skill': {'level': 40}}}},
+    '/data/wow/item/2599': {'quality': {'type': 'RARE'}, 'purchase_price': 0,
+                            'preview_item': {'recipe': {'item': {'item': {'id': 2996}}, 'reagents': []}}},
     '/data/wow/item/9999': {'quality': {'type': 'RARE'}, 'purchase_price': 0,
                             'preview_item': {'recipe': {'item': {'id': 7777}, 'reagents': []}}},
 }
@@ -32,7 +34,7 @@ API = {
 def fake(path, tok, extra=None):
     if path == '/data/wow/search/item':
         if extra.get('item_subclass.id') == '2' and extra.get('_page') == '1':
-            return {'pageCount': 1, 'results': [{'data': {'id': 2598}}, {'data': {'id': 9999}}]}
+            return {'pageCount': 1, 'results': [{'data': {'id': 2598}}, {'data': {'id': 2599}}, {'data': {'id': 9999}}]}
         return {'pageCount': 1, 'results': []}
     return API.get(path)
 
@@ -50,6 +52,7 @@ class Recettes(unittest.TestCase):
     def test_plans_linked_by_signature(self):
         self.assertEqual(self.plans[2598], (102, 2, 40, 400), 'le plan relie a sa recette par objet fabrique et composants (dans le desordre)')
         self.assertEqual(self.plans[9999][0], 0, 'un plan sans recette connue : 0')
+        self.assertEqual(self.plans[2599][0], 101, 'composants absents, objet range plus profond : relie par l'objet fabrique seul (une seule recette le fait)')
 
     def test_lua_text(self):
         body, gen = recettes.lua_text(self.profs, self.recipes, self.plans, 123)

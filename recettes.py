@@ -88,14 +88,40 @@ def signature(item, reagents):
     return '%d|%s' % (item or 0, '/'.join(parts))
 
 
+def find_id(x):
+    """Le numero d'objet, ou qu'il soit range : {id}, {item: {id}}, {reagent: {id}}, {item: {item: {id}}}..."""
+    if isinstance(x, dict):
+        if isinstance(x.get('id'), int):
+            return x['id']
+        for k in ('item', 'reagent'):
+            if k in x:
+                v = find_id(x[k])
+                if v:
+                    return v
+    return None
+
+
 def reagents_of(lst):
     out = []
     for r in lst or ():
-        rid = ((r.get('reagent') or r.get('item') or {}).get('id'))
+        if not isinstance(r, dict):
+            continue
+        rid = find_id(r.get('reagent')) or find_id(r.get('item')) or find_id(r)
         n = r.get('quantity') or 0
         if rid and n:
             out.append((int(rid), int(n)))
     return out
+
+
+def shape(x, depth=0):
+    """La forme d'un objet JSON, sans son contenu (noms de champs et types) : pour le journal public."""
+    if isinstance(x, dict):
+        if depth > 2:
+            return '{...}'
+        return '{' + ', '.join('%s: %s' % (k, shape(v, depth + 1)) for k, v in sorted(x.items()) if k != '_links') + '}'
+    if isinstance(x, list):
+        return '[%s]' % (shape(x[0], depth + 1) if x else '')
+    return type(x).__name__
 
 
 def quantity(q):
@@ -135,9 +161,10 @@ def collect(tok, getter=get):
         lo, hi = quantity(r.get('crafted_quantity'))
         recipes[rid] = (pid, int(item), lo, hi, reagents_of(r.get('reagents')))
     log('%d recette(s) lue(s)' % len(recipes))
-    bysig = {}
+    bysig, byitem = {}, {}
     for rid, r in recipes.items():
         bysig.setdefault(signature(r[1], r[4]), rid)
+        byitem.setdefault(r[1], []).append(rid)
     # les objets-recettes : une recherche par sous-classe (une recherche s'arrete a 1000 resultats)
     seen = set()
     for sub in SUBCLASSES:
@@ -153,14 +180,23 @@ def collect(tok, getter=get):
                 break
             page += 1
     items = many(getter, tok, ['/data/wow/item/%d' % iid for iid in sorted(seen)])
+    shown = False
     for iid in sorted(seen):
         it = items.get('/data/wow/item/%d' % iid)
         if not it:
             continue
         pv = it.get('preview_item') or {}
         rec = pv.get('recipe') or {}
-        item = ((rec.get('item') or {}).get('id')) or 0
-        rid = bysig.get(signature(item, reagents_of(rec.get('reagents')))) or 0
+        if not rec:
+            continue          # un objet de la classe recette qui n'apprend rien (livre, etc.)
+        if not shown:
+            log('forme de la recette d\'un plan : %s' % shape(rec))
+            shown = True
+        item = find_id(rec.get('item')) or 0
+        rid = bysig.get(signature(item, reagents_of(rec.get('reagents'))))
+        if not rid and len(byitem.get(item, ())) == 1:
+            rid = byitem[item][0]   # l'objet fabrique suffit quand une seule recette le fabrique
+        rid = rid or 0
         skill = (((pv.get('requirements') or {}).get('skill') or {}).get('level')) or 0
         q = QUALITY.get(((it.get('quality') or {}).get('type')) or '', 1)
         plans[iid] = (rid, q, int(skill), int(it.get('purchase_price') or 0))
