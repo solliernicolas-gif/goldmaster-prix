@@ -5,8 +5,9 @@ Lit dans l'espace statique de Forever (static-forever-<region>) :
   - chaque metier, ses paliers, et chaque recette : composants, objet fabrique, quantite ;
   - chaque objet-recette (plan, patron, formule...) : la recette qu'il apprend (son objet
     fabrique et ses composants), le niveau de metier demande, sa qualite et son prix d'achat.
-Ecrit Recettes.lua, publie sur la branche data a cote des prix, que le compagnon GoldMaster
-recopie dans l'addon GoldMaster_Data. On ne republie que si les recettes ont change.
+Ecrit Recettes.lua, publie sur sa propre branche "recettes" (jamais en meme temps que les prix, qui
+reecrivent la branche data), que le compagnon GoldMaster recopie dans l'addon GoldMaster_Data. On ne
+republie que si les recettes ont change.
 
 Les numeros des recettes de l'API ne sont PAS ceux du jeu (sorts) : GoldMaster relie les deux par
 l'objet fabrique et les composants (la "signature" d'une recette), les memes des deux cotes.
@@ -21,6 +22,7 @@ Format de Recettes.lua (une ligne par recette, une par plan, champs separes par 
 Identifiants : secrets BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET. Python 3, bibliotheque standard.
 """
 import base64
+import concurrent.futures
 import gzip
 import hashlib
 import json
@@ -37,6 +39,7 @@ NS = 'static-forever-' + REGION
 QUALITY = {'POOR': 0, 'COMMON': 1, 'UNCOMMON': 2, 'RARE': 3, 'EPIC': 4, 'LEGENDARY': 5}
 RECIPE_CLASS = 9          # classe d'objet : recettes
 SUBCLASSES = range(0, 13) # sous-classes (livre, travail du cuir, couture...) : une recherche chacune
+WORKERS = 16              # requetes en parallele (l'API en accepte 100 par seconde) : quelques minutes au lieu d'une heure
 
 
 def log(msg):
@@ -103,9 +106,16 @@ def quantity(q):
     return lo, int(q.get('maximum') or lo)
 
 
+def many(getter, tok, paths):
+    """{chemin: objet JSON} des chemins donnes, lus en parallele."""
+    with concurrent.futures.ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        return dict(zip(paths, ex.map(lambda path: getter(path, tok), paths)))
+
+
 def collect(tok, getter=get):
     profs, recipes, plans = {}, {}, {}
     idx = getter('/data/wow/profession/index', tok) or {}
+    todo = []   # (metier, numero de recette)
     for p in idx.get('professions') or ():
         pid = p.get('id')
         detail = getter('/data/wow/profession/%d' % pid, tok) or {}
@@ -114,13 +124,17 @@ def collect(tok, getter=get):
             t = getter('/data/wow/profession/%d/skill-tier/%d' % (pid, tier['id']), tok) or {}
             for cat in t.get('categories') or ():
                 for rec in cat.get('recipes') or ():
-                    r = getter('/data/wow/recipe/%d' % rec['id'], tok)
-                    if not r:
-                        continue
-                    item = (r.get('crafted_item') or {}).get('id') or 0
-                    lo, hi = quantity(r.get('crafted_quantity'))
-                    recipes[rec['id']] = (pid, int(item), lo, hi, reagents_of(r.get('reagents')))
-        log('metier %d : %d recette(s) en tout' % (pid, len(recipes)))
+                    todo.append((pid, rec['id']))
+    log('%d metier(s), %d recette(s) a lire' % (len(profs), len(todo)))
+    got = many(getter, tok, ['/data/wow/recipe/%d' % rid for _, rid in todo])
+    for pid, rid in todo:
+        r = got.get('/data/wow/recipe/%d' % rid)
+        if not r:
+            continue
+        item = (r.get('crafted_item') or {}).get('id') or 0
+        lo, hi = quantity(r.get('crafted_quantity'))
+        recipes[rid] = (pid, int(item), lo, hi, reagents_of(r.get('reagents')))
+    log('%d recette(s) lue(s)' % len(recipes))
     bysig = {}
     for rid, r in recipes.items():
         bysig.setdefault(signature(r[1], r[4]), rid)
@@ -138,8 +152,9 @@ def collect(tok, getter=get):
             if page >= (s.get('pageCount') or 1):
                 break
             page += 1
+    items = many(getter, tok, ['/data/wow/item/%d' % iid for iid in sorted(seen)])
     for iid in sorted(seen):
-        it = getter('/data/wow/item/%d' % iid, tok)
+        it = items.get('/data/wow/item/%d' % iid)
         if not it:
             continue
         pv = it.get('preview_item') or {}

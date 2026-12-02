@@ -7,11 +7,11 @@ Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la m
 - Serveur JcJ (`RULESETS`), 2 HV : Horde (113) et commune (116).
 - 14 jours glissants (`KEEP_DAYS`) : GoldMaster est calibré dessus.
 - Le workflow se relance lui-même (job `relais`) ; on ne supprime ni `relais`, ni `workflow_dispatch`, ni le `push` sur `fetch.py` / `prix.yml`.
-- On ne publie que s'il y a une photo nouvelle ; `push --force` vers `data` SEULEMENT, jamais vers `main`.
+- On ne publie que s'il y a une photo nouvelle ; `push --force` vers `data` (prix) et `recettes` (recettes) SEULEMENT, jamais vers `main`.
 - Format de `Data-PvP.lua` lu par GoldMaster : en-tête `GoldMasterData = { v = 1, ...`, par HV `id`, `at`, `cov`, `items`, `lows`, `depth`, `prof`, `sales`. On peut ajouter des champs, jamais en retirer ni changer le sens d'un existant.
 
 ## Sécurité
-- Le dépôt est **public** : rien d'autre que les scripts, leurs tests, les prix et les recettes **lues dans l'API officielle de Blizzard** (`recettes.py`, `Recettes.lua` sur la branche `data`, décidé par l'utilisateur le 2026-12-02). Jamais de recettes venues d'une autre source (Ackis Recipe List, addons, sites : sans licence), jamais de nom de personnage.
+- Le dépôt est **public** : rien d'autre que les scripts, leurs tests, les prix et les recettes **lues dans l'API officielle de Blizzard** (`recettes.py`, `Recettes.lua` sur la branche `recettes`, décidé par l'utilisateur le 2026-12-02). Jamais de recettes venues d'une autre source (Ackis Recipe List, addons, sites : sans licence), jamais de nom de personnage.
 - Les secrets `BLIZZARD_CLIENT_ID` et `BLIZZARD_CLIENT_SECRET` sont dans l'environnement GitHub `prix` ; ils ne sont jamais écrits, affichés ni envoyés, et c'est l'utilisateur qui les saisit.
 
 ## Méthode
@@ -19,4 +19,4 @@ Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la m
 - Après un push : regarder le passage dans l'onglet Actions (vert, branche `data` mise à jour).
 
 ## Recettes des métiers
-- `recettes.py` (workflow `recettes.yml`, une fois par jour) lit dans l'espace `static-forever-<région>` les métiers, leurs recettes (composants, objet fabriqué, quantité) et les objets-recettes (recette apprise, niveau, qualité, prix d'achat), et publie `Recettes.lua` sur `data` seulement s'il a changé. Les numéros de recette de l'API ne sont pas ceux du jeu : on relie par l'objet fabriqué et les composants. Tests : `tests/test_recettes.py`.
+- `recettes.py` (workflow `recettes.yml`, une fois par jour) lit dans l'espace `static-forever-<région>` les métiers, leurs recettes (composants, objet fabriqué, quantité) et les objets-recettes (recette apprise, niveau, qualité, prix d'achat), et publie `Recettes.lua` sur sa propre branche `recettes` (jamais sur `data`, que les prix réécrivent à chaque passage) seulement s'il a changé ; requêtes en parallèle (16). Les numéros de recette de l'API ne sont pas ceux du jeu : on relie par l'objet fabriqué et les composants. Tests : `tests/test_recettes.py`.
