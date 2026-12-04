@@ -76,7 +76,7 @@ class Pipeline(unittest.TestCase):
         for key in ('PvP-Horde', 'PvP-Neutral'):
             self.assertIn('["%s"] = { id = ' % key, lua)
         self.assertNotIn('PvP-Alliance', lua)
-        for field in ('items = "', 'lows = "', 'sales = "', 'cov = "', 'keep = 14', 'src = "'):
+        for field in ('items = "', 'lows = "', 'sales = "', 'cov = "', 'prof = "', 'act = "', 'keep = 14', 'src = "'):
             self.assertIn(field, lua, 'champ attendu par la page Donnees / Import : ' + field)
         self.assertRegex(lua, r'items = "(\d+:\d+:\d+;)+"', 'format id:prix:quantite;')
 

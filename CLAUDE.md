@@ -8,7 +8,7 @@ Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la m
 - 14 jours glissants (`KEEP_DAYS`) : GoldMaster est calibré dessus.
 - Le workflow se relance lui-même (job `relais`) ; on ne supprime ni `relais`, ni `workflow_dispatch`, ni le `push` sur `fetch.py` / `prix.yml`.
 - On ne publie que s'il y a une photo nouvelle ; `push --force` vers `data` (prix) et `recettes` (recettes) SEULEMENT, jamais vers `main`.
-- Format de `Data-PvP.lua` lu par GoldMaster : en-tête `GoldMasterData = { v = 1, ...`, par HV `id`, `at`, `cov`, `items`, `lows`, `depth`, `prof`, `sales`. On peut ajouter des champs, jamais en retirer ni changer le sens d'un existant.
+- Format de `Data-PvP.lua` lu par GoldMaster : en-tête `GoldMasterData = { v = 1, ...`, par HV `id`, `at`, `cov`, `items`, `lows`, `depth`, `prof`, `act`, `sales`. On peut ajouter des champs, jamais en retirer ni changer le sens d'un existant.
 
 ## Sécurité
 - Le dépôt est **public** : rien d'autre que les scripts, leurs tests, les prix et les recettes **lues dans l'API officielle de Blizzard** (`recettes.py`, `Recettes.lua` sur la branche `recettes`, décidé par l'utilisateur le 2026-12-02). Jamais de recettes venues d'une autre source (Ackis Recipe List, addons, sites : sans licence), jamais de nom de personnage.

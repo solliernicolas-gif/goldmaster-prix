@@ -176,9 +176,10 @@ def with_windows(prev, cur, at):
     return out
 
 
-def track_sales(prev, prev_at, cur, cur_at, sales):
+def track_sales(prev, prev_at, cur, cur_at, sales, tally=None):
     """Ajoute a sales[objet][jour] les ventes entre deux photos (annonces au format
-    norm_listing). Renvoie (ventes, expirations, retraits)."""
+    norm_listing). Renvoie (ventes, expirations, retraits). tally['w'] : la somme des
+    poids des ventes (pour le rythme horaire, act)."""
     if not prev or not prev_at or not (60 < cur_at - prev_at <= MAX_GAP):
         return None
     day = str(cur_at // 86400)
@@ -196,6 +197,8 @@ def track_sales(prev, prev_at, cur, cur_at, sales):
             d['x'] += qty
             return
         d['n'] = round(d['n'] + w, 2)
+        if tally is not None:
+            tally['w'] = tally.get('w', 0) + w
         d['u'] = round(d['u'] + qty * w, 2)
         d['l'] = max(d['l'], cur_at)
         for e in d['p']:
@@ -357,7 +360,32 @@ def prof_string(prof_key, day):
     return ''.join(out)
 
 
-def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None):
+def act_note(act_key, weight, prev_at, cur_at):
+    """Le rythme des ventes entre deux photos (ventes par heure), note a l'heure UTC du milieu de
+    l'intervalle, par (jour de la semaine, heure) et par jour calendaire : la derniere ecrase la
+    precedente. Les photos de Blizzard tombent toutes les heures, jour et nuit : c'est le seul
+    rythme horaire qui ne depend pas des heures ou le joueur scanne. Garde KEEP_DAYS jours."""
+    gap = cur_at - prev_at
+    if gap <= 0 or gap > MAX_GAP:
+        return
+    mid = prev_at + gap // 2
+    t = time.gmtime(mid)
+    wd = (t.tm_wday + 1) % 7 + 1          # 1 = dimanche, comme l'addon
+    act_key.setdefault('%d:%d' % (wd, t.tm_hour), {})[str(mid // 86400)] = round(weight * 3600.0 / gap, 1)
+
+
+def act_string(act_key, day):
+    """'jour:heure:ventes par heure x10:nombre de jours;...' : la mediane des observations."""
+    out = []
+    for k, obs in sorted(act_key.items(), key=lambda kv: tuple(int(x) for x in kv[0].split(':'))):
+        vals = sorted(v for d, v in obs.items() if int(d) > day - KEEP_DAYS)
+        if vals:
+            med = vals[len(vals) // 2] if len(vals) % 2 else (vals[len(vals) // 2 - 1] + vals[len(vals) // 2]) / 2
+            out.append('%s:%d:%d;' % (k, round(med * 10), len(vals)))
+    return ''.join(out)
+
+
+def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None, act=None):
     """Le fichier lu par GoldMaster (GoldMasterData), avec l'origine
     (src, gen), la duree gardee (keep) et la couverture par jour (cov)."""
     day = now // 86400
@@ -377,6 +405,7 @@ def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None)
         out.append('lows = "%s",' % ''.join(lw))
         out.append('depth = "%s",' % h.get('depth', ''))
         out.append('prof = "%s",' % prof_string((prof or {}).get(key, {}), day))
+        out.append('act = "%s",' % act_string((act or {}).get(key, {}), day))
         out.append('sales = "%s" },' % sales_string((sales or {}).get(key, {}), (since or {}).get(key), now))
     out.append('} }')
     return '\n'.join(out) + '\n'
@@ -394,6 +423,7 @@ def run(fetch=fetch_house, tok=None, state_path=None):
     sales_all, since = state.setdefault('sales', {}), state.setdefault('since', {})
     cov = state.setdefault('cov', {})
     prof = state.setdefault('prof', {})
+    act = state.setdefault('act', {})
     ok = new = 0
     for rs in RULESETS:
         for side, hid in zip(SIDES, HOUSES[rs]):
@@ -425,7 +455,10 @@ def run(fetch=fetch_house, tok=None, state_path=None):
                 hc = cov.setdefault(key, {})
                 hc[str(at // 86400)] = hc.get(str(at // 86400), 0) + 1
                 hs = sales_all.setdefault(key, {})
-                r = track_sales(prev, prev_at, cur, at, hs)
+                tally = {'w': 0}
+                r = track_sales(prev, prev_at, cur, at, hs, tally)
+                if r:
+                    act_note(act.setdefault(key, {}), tally['w'], prev_at, at)
                 since.setdefault(key, at)
                 mi = market_index(items, lows.get(key, {}), at)
                 if mi:
@@ -456,12 +489,12 @@ def run(fetch=fetch_house, tok=None, state_path=None):
             del hc[d]
     # ... et tout ce qui concerne un autre type de serveur
     active = {'%s-%s' % (rs, side): HOUSES[rs][i] for rs in RULESETS for i, side in enumerate(SIDES)}
-    for hp in prof.values():
+    for hp in list(prof.values()) + list(act.values()):
         for k in list(hp):
             hp[k] = {d: v for d, v in hp[k].items() if int(d) > day - KEEP_DAYS}
             if not hp[k]:
                 del hp[k]
-    for table in (lows, snaps, sales_all, since, cov, prof):
+    for table in (lows, snaps, sales_all, since, cov, prof, act):
         for k in [k for k in table if k not in active]:
             del table[k]
     os.makedirs(OUT, exist_ok=True)
@@ -478,7 +511,7 @@ def run(fetch=fetch_house, tok=None, state_path=None):
         if houses:
             path = os.path.join(OUT, 'Data-%s.lua' % rs)
             with open(path, 'w') as f:
-                f.write(lua_file(rs, houses, lows, now, sales_all, since, cov, prof))
+                f.write(lua_file(rs, houses, lows, now, sales_all, since, cov, prof, act))
             log('ecrit %s (%d Ko)' % (path, os.path.getsize(path) // 1024))
     with open(state_path, 'w') as f:
         json.dump(state, f, separators=(',', ':'))

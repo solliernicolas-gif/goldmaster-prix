@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import fetch  # noqa: E402
@@ -129,6 +130,21 @@ check(fetch.prof_string(pf, dnow).endswith(':3;') or ':2;' in fetch.prof_string(
 fetch.prof_note(pf, 0.5, at)
 ps = fetch.prof_string(pf, dnow)
 check(ps.count(';') == 1 and ps.split(':')[2] == '710', 'la meme heure du meme jour : la derniere ecrase, mediane de deux = moyenne (%s)' % ps)
+
+# --- rythme horaire des ventes : ventes par heure entre deux photos, au milieu de l'intervalle (UTC)
+ac = {}
+fetch.act_note(ac, 30, at, at + 3600)                     # 30 ventes en une heure
+fetch.act_note(ac, 99, at, at + 4 * 3600)                 # trop loin : rien
+fetch.act_note(ac, 10, at - 7 * 86400, at - 7 * 86400 + 1800)   # une semaine plus tot : 20 / h
+mid = time.gmtime(at + 1800)
+k = '%d:%d' % ((mid.tm_wday + 1) % 7 + 1, mid.tm_hour)
+check(list(ac) == [k] and len(ac[k]) == 2, 'rythme : un creneau (jour de la semaine, heure du milieu), un releve par jour (%s)' % ac)
+ast = fetch.act_string(ac, dnow)
+check(ast == k + ':250:2;', 'chaine de rythme : creneau:ventes par heure x10 (mediane):nombre (%s)' % ast)
+tally = {'w': 0}
+prev = snap(None, {'a': (2589, 5, 100, 3, 1), 'b': (2589, 4, 120, 3, 1)}, T0)
+fetch.track_sales(prev, T0, snap(prev, {'b': (2589, 1, 120, 3, 1)}, T0 + H), T0 + H, {}, tally)
+check(tally['w'] > 0, 'le poids des ventes est compte pour le rythme (%s)' % tally)
 
 print('TOUT EST BON' if not fails else '%d ECHEC(S)' % fails)
 raise SystemExit(1 if fails else 0)

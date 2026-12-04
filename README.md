@@ -12,7 +12,7 @@ Prix des hôtels des ventes de **WoW Forever** (Europe), collectés toutes les h
 | `state.json` | L'historique glissant (prix bas par jour, ventes, couverture, profil horaire), repris à chaque passage |
 | `prev-113/116.json.gz` | Dernière photo complète des annonces, pour détecter les ventes |
 
-Contenu de `Data-PvP.lua`, par HV : `items` (prix le plus bas et quantité par objet), `lows` (prix bas des **14 derniers jours**), `cov` (photos reçues par jour), `sales` (ventes détectées en croisant les photos), `depth` (les 6 prix les plus bas en vente des objets qui se vendent) et `prof` (indice de prix par jour de la semaine et heure).
+Contenu de `Data-PvP.lua`, par HV : `items` (prix le plus bas et quantité par objet), `lows` (prix bas des **14 derniers jours**), `cov` (photos reçues par jour), `sales` (ventes détectées en croisant les photos), `depth` (les 6 prix les plus bas en vente des objets qui se vendent) `prof` (indice de prix par jour de la semaine et heure) et `act` (rythme des ventes par jour de la semaine et heure, en ventes par heure × 10).
 
 Adresse lue par le compagnon : `https://raw.githubusercontent.com/<compte>/goldmaster-prix/data/Data-PvP.lua`
 
