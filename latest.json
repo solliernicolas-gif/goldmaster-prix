@@ -1,8 +1,8 @@
 {
  "name": "GoldMaster",
- "version": "0.3.43",
- "zip": "GoldMaster-0.3.43.zip",
- "sha256": "b10e09c34c9c9ff4df021805369e25b928300f3126f1fc15282ebdab2ae8a43a",
+ "version": "0.3.44",
+ "zip": "GoldMaster-0.3.44.zip",
+ "sha256": "04a7765391d72dec3d0b6646b7cd44bfae8cae3c72cb85642dc0175842e0f6a7",
  "companion": {
   "version": "1.5",
   "zip": "GoldMaster-Companion-019393f51b79.zip",
@@ -27,6 +27,6 @@
    "GoldMaster_Data.toc": "850761ff9caa107192eb6c46fa4d344e60e6d6be40ebaff3db77d7308fa6da3b"
   }
  },
- "install": "GoldMaster-Installation-0.3.43.zip",
- "published": "2026-12-04T11:23:24Z"
+ "install": "GoldMaster-Installation-0.3.44.zip",
+ "published": "2026-12-04T13:25:23Z"
 }
