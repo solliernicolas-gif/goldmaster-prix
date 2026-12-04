@@ -36,7 +36,10 @@ class Choices(unittest.TestCase):
 
     def test_pvp_houses(self):
         self.assertEqual(fetch.HOUSES['PvP'], (113, 116))
-        self.assertEqual(fetch.SIDES, ('Horde', 'Neutral'), "pas d'HV Alliance : le groupe joue Horde")
+        self.assertEqual(fetch.SIDES, ('Horde', 'Neutral'), "pas d'HV Alliance suivie : le groupe joue Horde")
+
+    def test_alliance_read_only(self):
+        self.assertEqual(fetch.OTHERS['PvP'], (('Alliance', 110),), "l'HV Alliance, lue pour juger la commune")
 
     def test_workflow_keeps_its_guarantees(self):
         wf = read('.github/workflows/prix.yml')
@@ -75,7 +78,7 @@ class Pipeline(unittest.TestCase):
         self.assertTrue(lua.split('\n')[1].startswith('GoldMasterData = { v = 1,'), 'en-tete lu par Import.lua')
         for key in ('PvP-Horde', 'PvP-Neutral'):
             self.assertIn('["%s"] = { id = ' % key, lua)
-        self.assertNotIn('PvP-Alliance', lua)
+        self.assertNotIn('PvP-Alliance', lua.split('others = {')[0], "pas d'HV Alliance dans houses (seulement dans others)")
         for field in ('items = "', 'lows = "', 'sales = "', 'cov = "', 'prof = "', 'act = "', 'keep = 14', 'src = "'):
             self.assertIn(field, lua, 'champ attendu par la page Donnees / Import : ' + field)
         self.assertRegex(lua, r'items = "(\d+:\d+:\d+;)+"', 'format id:prix:quantite;')
@@ -114,6 +117,55 @@ class Pipeline(unittest.TestCase):
         st = json.load(open(os.path.join(self.tmp, 'state.json')))
         self.assertNotIn(old, st['lows'].get('PvP-Horde', {}).get('2589', {}))
         self.assertNotIn(old, st['cov']['PvP-Horde'])
+
+
+class Alliance(unittest.TestCase):
+    """L'HV Alliance (110) : lue seulement, publiee a part (others), pour les objets de la commune."""
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        fetch.OUT = self.tmp
+        self.t0 = int(time.time())
+        self.broken = False
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fake(self, rs, hid, tok):
+        if hid == 110:
+            if self.broken:
+                raise RuntimeError('panne')
+            # 2589 : en vente a la commune ; 9999 : jamais vu a la commune
+            return {2589: (8000, 3), 9999: (500, 1)}, self.t0, {}
+        items = {2589: (5000, 2)} if hid == 116 else {2589: (4000, 7), 9999: (100, 1)}
+        return items, self.t0, {'1': (2589, 2, 5000, 3)}
+
+    def run_once(self):
+        r = fetch.run(fetch=self.fake, tok='x', state_path=os.path.join(self.tmp, 'state.json'))
+        return r, open(os.path.join(self.tmp, 'Data-PvP.lua'), encoding='utf-8').read()
+
+    def test_published_apart(self):
+        (ok, new), lua = self.run_once()
+        self.assertEqual((ok, new), (2, 2), "l'Alliance ne compte ni dans ok ni dans new")
+        self.assertIn('}, others = {', lua)
+        self.assertIn('["PvP-Alliance"] = { id = 110, at = %d, items = "2589:8000:3;", usual = "2589:8000;" },' % self.t0, lua)
+        houses = lua.split('others = {')[0]
+        self.assertNotIn('PvP-Alliance', houses, "pas dans houses : l'import de GoldMaster ne la prend pas pour une HV suivie")
+        self.assertFalse(any(n.startswith('prev-110') for n in os.listdir(self.tmp)), 'pas de suivi des ventes')
+
+    def test_usual_is_the_median_of_daily_lows(self):
+        day = self.t0 // 86400
+        state = {'others': {'PvP-Alliance': {'id': 110, 'at': 1, 'items': {},
+                                             'lows': {'2589': {str(day - 3): 6000, str(day - 2): 7000, str(day - 30): 1}}}}}
+        json.dump(state, open(os.path.join(self.tmp, 'state.json'), 'w'))
+        _, lua = self.run_once()
+        self.assertIn('usual = "2589:7000;"', lua, 'mediane de 6000, 7000 et 8000 ; le jour trop vieux est purge')
+
+    def test_failure_changes_nothing_else(self):
+        self.broken = True
+        (ok, new), lua = self.run_once()
+        self.assertEqual((ok, new), (2, 2))
+        self.assertIn('["PvP-Neutral"]', lua)
+        self.assertIn('}, others = {' + chr(10) + '} }', lua)
 
 
 if __name__ == '__main__':

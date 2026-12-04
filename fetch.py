@@ -32,8 +32,8 @@ SOURCE = 'github:' + os.environ.get('GITHUB_REPOSITORY', 'goldmaster-prix') + '@
 RUN_ID = os.environ.get('GITHUB_RUN_ID', 'local')
 
 # Les deux hotels suivis de chaque type de serveur : Horde et commune. L'HV Alliance
-# (110 en JcJ) n'est volontairement PAS collectee : le groupe joue Horde, et la
-# commune ne sert qu'a la comparaison des HV. L'API ne dit pas a quel type appartient
+# (110 en JcJ) n'est pas suivie comme eux (le groupe joue Horde) : seulement lue pour
+# juger la commune (OTHERS, plus bas). L'API ne dit pas a quel type appartient
 # un hotel : correspondance relevee par la communaute (110/113/116 = JcJ, 111/114/117 =
 # JcE...). GoldMaster la verifie en jeu contre les scans du joueur.
 HOUSES = {
@@ -44,6 +44,15 @@ HOUSES = {
 }
 RULESET_IDS = {'PvP': 1, 'PvE': 2, 'RP': 3, 'RPvP': 15}
 SIDES = ('Horde', 'Neutral')
+
+# L'HV Alliance, en lecture seule pour juger la commune (decide le 2026-12-04) : un Horde
+# n'achete pas a la commune plus cher qu'a son HV ; une annonce plus chere ne se vend
+# qu'a un Alliance, qui la compare a SON HV. Son prix le plus bas est donc le plafond
+# de la commune. Ni ventes, ni historique publie : le prix le plus bas et la quantite
+# du moment, et le prix habituel (mediane des prix bas du jour, KEEP_DAYS jours), pour
+# les seuls objets en vente ou vendus a la commune. Numero releve par la communaute
+# (invisible en jeu pour un Horde).
+OTHERS = {'PvP': (('Alliance', 110),)}
 
 
 def log(msg):
@@ -385,7 +394,30 @@ def act_string(act_key, day):
     return ''.join(out)
 
 
-def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None, act=None):
+def median_low(days, day):
+    vals = sorted(p for d, p in days.items() if int(d) > day - KEEP_DAYS)
+    return vals[len(vals) // 2] if vals else 0
+
+
+def others_lua(others, rs, wanted, day):
+    """Les HV de l'autre faction : 'id:prix bas:quantite;' et 'id:habituel;', objets de wanted seulement."""
+    out = []
+    for key, o in sorted(others.items()):
+        if not key.startswith(rs + '-'):
+            continue
+        items = o.get('items') or {}
+        snap = ''.join('%s:%d:%d;' % (iid, e[0], e[1]) for iid, e in sorted(items.items(), key=lambda kv: int(kv[0]))
+                       if iid in wanted)
+        usual = []
+        for iid, days in sorted((o.get('lows') or {}).items(), key=lambda kv: int(kv[0])):
+            m = median_low(days, day) if iid in wanted else 0
+            if m > 0:
+                usual.append('%s:%d;' % (iid, m))
+        out.append('["%s"] = { id = %d, at = %d, items = "%s", usual = "%s" },' % (key, o['id'], o['at'], snap, ''.join(usual)))
+    return out
+
+
+def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None, act=None, others=None, wanted=None):
     """Le fichier lu par GoldMaster (GoldMasterData), avec l'origine
     (src, gen), la duree gardee (keep) et la couverture par jour (cov)."""
     day = now // 86400
@@ -407,6 +439,8 @@ def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None,
         out.append('prof = "%s",' % prof_string((prof or {}).get(key, {}), day))
         out.append('act = "%s",' % act_string((act or {}).get(key, {}), day))
         out.append('sales = "%s" },' % sales_string((sales or {}).get(key, {}), (since or {}).get(key), now))
+    out.append('}, others = {')
+    out.extend(others_lua(others or {}, rs, wanted or set(), day))
     out.append('} }')
     return '\n'.join(out) + '\n'
 
@@ -424,6 +458,7 @@ def run(fetch=fetch_house, tok=None, state_path=None):
     cov = state.setdefault('cov', {})
     prof = state.setdefault('prof', {})
     act = state.setdefault('act', {})
+    others = state.setdefault('others', {})
     ok = new = 0
     for rs in RULESETS:
         for side, hid in zip(SIDES, HOUSES[rs]):
@@ -476,6 +511,26 @@ def run(fetch=fetch_house, tok=None, state_path=None):
                 if d not in days or price < days[d]:
                     days[d] = price
             log('%s (hotel %d) : %d objets' % (key, hid, len(items)))
+        # l'autre faction : prix du moment et prix bas du jour, en lecture seule (ne compte pas dans ok/new)
+        for side, hid in OTHERS.get(rs, ()):
+            key = '%s-%s' % (rs, side)
+            try:
+                items, at, _ = fetch(rs, hid, tok)
+            except Exception as e:
+                log('%s (hotel %d) : erreur : %s' % (key, hid, e))
+                continue
+            if not items:
+                log('%s (hotel %d) : vide' % (key, hid))
+                continue
+            o = others.setdefault(key, {})
+            o['id'], o['at'] = hid, at
+            o['items'] = {str(k): v for k, v in items.items()}
+            ol, d = o.setdefault('lows', {}), str(at // 86400)
+            for iid, (price, _) in items.items():
+                days = ol.setdefault(str(iid), {})
+                if d not in days or price < days[d]:
+                    days[d] = price
+            log('%s (hotel %d) : %d objets (lecture seule)' % (key, hid, len(items)))
     # purge : les jours trop vieux...
     for hs in sales_all.values():
         prune_sales(hs, day)
@@ -487,6 +542,15 @@ def run(fetch=fetch_house, tok=None, state_path=None):
     for hc in cov.values():
         for d in [d for d in hc if int(d) <= day - KEEP_DAYS]:
             del hc[d]
+    for o in others.values():
+        ol = o.get('lows') or {}
+        for iid in list(ol):
+            ol[iid] = {d: p for d, p in ol[iid].items() if int(d) > day - KEEP_DAYS}
+            if not ol[iid]:
+                del ol[iid]
+    keep_others = {'%s-%s' % (rs, side) for rs in RULESETS for side, _ in OTHERS.get(rs, ())}
+    for k in [k for k in others if k not in keep_others]:
+        del others[k]
     # ... et tout ce qui concerne un autre type de serveur
     active = {'%s-%s' % (rs, side): HOUSES[rs][i] for rs in RULESETS for i, side in enumerate(SIDES)}
     for hp in list(prof.values()) + list(act.values()):
@@ -509,9 +573,12 @@ def run(fetch=fetch_house, tok=None, state_path=None):
         houses = {k: {'id': s['id'], 'at': s['at'], 'items': {int(i): e for i, e in s['items'].items()}, 'depth': s.get('depth', '')}
                   for k, s in snaps.items() if k.startswith(rs + '-')}
         if houses:
+            # l'autre faction ne sert qu'a la commune : ses objets en vente ou vendus la-bas
+            nk = rs + '-Neutral'
+            wanted = set((snaps.get(nk) or {}).get('items', {})) | set(sales_all.get(nk, {}))
             path = os.path.join(OUT, 'Data-%s.lua' % rs)
             with open(path, 'w') as f:
-                f.write(lua_file(rs, houses, lows, now, sales_all, since, cov, prof, act))
+                f.write(lua_file(rs, houses, lows, now, sales_all, since, cov, prof, act, others, wanted))
             log('ecrit %s (%d Ko)' % (path, os.path.getsize(path) // 1024))
     with open(state_path, 'w') as f:
         json.dump(state, f, separators=(',', ':'))
