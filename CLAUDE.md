@@ -11,7 +11,7 @@ Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la m
 - Format de `Data-PvP.lua` lu par GoldMaster : en-tête `GoldMasterData = { v = 1, ...`, par HV `id`, `at`, `cov`, `items`, `lows`, `depth`, `prof`, `act`, `sales`. On peut ajouter des champs, jamais en retirer ni changer le sens d'un existant.
 
 ## Sécurité
-- Le dépôt est **public** : rien d'autre que les scripts, leurs tests, les prix et les recettes **lues dans l'API officielle de Blizzard** (`recettes.py`, `Recettes.lua` sur la branche `recettes`, décidé par l'utilisateur le 2026-12-02). Jamais de recettes venues d'une autre source (Ackis Recipe List, addons, sites : sans licence), jamais de nom de personnage.
+- Le dépôt est **public** : rien d'autre que les scripts, leurs tests, les prix et les recettes **lues dans l'API officielle de Blizzard** (complétées par les tables du client du jeu, voir `client.py`) (`recettes.py`, `Recettes.lua` sur la branche `recettes`, décidé par l'utilisateur le 2026-12-02). Jamais de recettes venues d'une autre source (Ackis Recipe List, addons, sites : sans licence), jamais de nom de personnage.
 - Les secrets `BLIZZARD_CLIENT_ID` et `BLIZZARD_CLIENT_SECRET` sont dans l'environnement GitHub `prix` ; ils ne sont jamais écrits, affichés ni envoyés, et c'est l'utilisateur qui les saisit.
 
 ## Méthode
@@ -20,3 +20,4 @@ Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la m
 
 ## Recettes des métiers
 - `recettes.py` (workflow `recettes.yml`, une fois par jour) lit dans l'espace `static-forever-<région>` les métiers, leurs recettes (composants, objet fabriqué, quantité) et les objets-recettes (recette apprise, niveau, qualité, prix d'achat), et publie `Recettes.lua` sur sa propre branche `recettes` (jamais sur `data`, que les prix réécrivent à chaque passage) seulement s'il a changé ; requêtes en parallèle (16). Les numéros de recette de l'API ne sont pas ceux du jeu : on relie par l'objet fabriqué et les composants. Tests : `tests/test_recettes.py`.
+- `client.py` (appelé par `recettes.py`) ajoute à `Recettes.lua` les données du **client du jeu** de Forever, publiées par wago.tools (produit `wowf`, dernière version) : `client` (la version), `tiers` (paliers de chaque recette : niveau demandé, jaune, gris, points ; le vert est au milieu) et `spells` (recette de l'API -> numéro du jeu, par la même signature, seulement quand elle est unique des deux côtés). Ce sont des données Blizzard (tables `SkillLineAbility`, `SpellEffect`, `SpellReagents`), décidé par l'utilisateur le 2026-12-07. Si wago.tools ne répond pas, on garde celles du fichier précédent. Tests : `tests/test_client.py`.

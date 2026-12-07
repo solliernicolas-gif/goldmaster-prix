@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['recettes.py', '.github/workflows/recettes.yml']
+    paths: ['recettes.py', 'client.py', '.github/workflows/recettes.yml']
 
 permissions:
   contents: write

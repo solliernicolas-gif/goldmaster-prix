@@ -16,8 +16,14 @@ Format de Recettes.lua (une ligne par recette, une par plan, champs separes par 
   GoldMasterRecipes = { v = 1, at = <heure>, gen = "<empreinte>", region = "eu",
     profs = "<metier>=<nom>;...",
     recipes = "<recette>=<metier>,<objet fabrique>,<quantite min>,<quantite max>,<objet>:<n>/<objet>:<n>...;...",
-    plans = "<objet-recette>=<recette>,<qualite 0-5>,<niveau de metier>,<prix d'achat>;..." }
+    plans = "<objet-recette>=<recette>,<qualite 0-5>,<niveau de metier>,<prix d'achat>;...",
+    client = "<version de Forever>",
+    tiers = "<sort>=<niveau demande>,<jaune>,<gris>,<points>;...",
+    spells = "<recette>=<sort>;..." }
   Un plan dont la recette n'a pas ete reliee garde <recette> = 0.
+  client, tiers et spells viennent des tables du client du jeu (client.py, wago.tools) : les paliers de
+  chaque recette (le vert est au milieu du jaune et du gris) et le numero de la recette dans le jeu.
+  Si wago.tools ne repond pas, on garde ceux du fichier precedent.
 
 Identifiants : secrets BLIZZARD_CLIENT_ID et BLIZZARD_CLIENT_SECRET. Python 3, bibliotheque standard.
 """
@@ -27,11 +33,14 @@ import gzip
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+import client
 
 REGION = os.environ.get('REGION', 'eu').lower()
 OUT = os.environ.get('OUT', 'out')
@@ -204,18 +213,34 @@ def collect(tok, getter=get):
     return profs, recipes, plans
 
 
-def lua_text(profs, recipes, plans, at):
+def lua_text(profs, recipes, plans, at, cl=None):
     def esc(s):
         return s.replace('\\', '\\\\').replace('"', '\\"').replace(';', ',').replace('=', '-')
     p = ';'.join('%d=%s' % (k, esc(v)) for k, v in sorted(profs.items()))
     r = ';'.join('%d=%d,%d,%d,%d,%s' % (k, v[0], v[1], v[2], v[3], '/'.join('%d:%d' % x for x in v[4]))
                  for k, v in sorted(recipes.items()))
     pl = ';'.join('%d=%d,%d,%d,%d' % (k, v[0], v[1], v[2], v[3]) for k, v in sorted(plans.items()))
-    gen = hashlib.sha256((p + '#' + r + '#' + pl).encode()).hexdigest()[:16]
+    extra = ''
+    if cl:
+        build, tiers, spells = cl
+        t = ';'.join('%d=%d,%d,%d,%d' % ((k,) + tuple(v)) for k, v in sorted(tiers.items()))
+        sp = ';'.join('%d=%d' % kv for kv in sorted(spells.items()))
+        extra = ',\nclient = "%s",\ntiers = "%s",\nspells = "%s"' % (build, t, sp)
+    gen = hashlib.sha256((p + '#' + r + '#' + pl + extra).encode()).hexdigest()[:16]
     body = ('-- Recettes des metiers de WoW Forever, depuis l\'API Blizzard (goldmaster-prix). Ne pas modifier.\n'
-            'GoldMasterRecipes = { v = 1, at = %d, gen = "%s", region = "%s",\nprofs = "%s",\nrecipes = "%s",\nplans = "%s" }\n'
-            % (at, gen, REGION, p, r, pl))
+            'GoldMasterRecipes = { v = 1, at = %d, gen = "%s", region = "%s",\nprofs = "%s",\nrecipes = "%s",\nplans = "%s"%s }\n'
+            % (at, gen, REGION, p, r, pl, extra))
     return body, gen
+
+
+def old_client(text):
+    """client, tiers et spells du fichier precedent (wago.tools injoignable) ; None s'il n'en a pas."""
+    m = {k: re.search(r'\n%s = "([^"]*)"' % k, text) for k in ('client', 'tiers', 'spells')}
+    if not all(m.values()):
+        return None
+    tiers = {int(a): tuple(map(int, b.split(','))) for a, b in re.findall(r'(\d+)=([\d,]+)', m['tiers'].group(1))}
+    spells = {int(a): int(b) for a, b in re.findall(r'(\d+)=(\d+)', m['spells'].group(1))}
+    return m['client'].group(1), tiers, spells
 
 
 def main():
@@ -226,11 +251,17 @@ def main():
     if not recipes:
         log('aucune recette lue : rien n\'est ecrit')
         sys.exit(1)
-    body, gen = lua_text(profs, recipes, plans, int(time.time()))
     old = ''
     if os.path.exists(path):
         with open(path, encoding='utf-8') as f:
             old = f.read()
+    try:
+        cl = client.collect(recipes, set(profs))
+        log('client %s : %d paliers, %d recette(s) reliee(s) a leur sort' % (cl[0], len(cl[1]), len(cl[2])))
+    except Exception as e:   # wago.tools injoignable : les donnees du fichier precedent
+        cl = old_client(old)
+        log('tables du client injoignables (%s) : %s' % (e, 'on garde les precedentes' if cl else 'publie sans'))
+    body, gen = lua_text(profs, recipes, plans, int(time.time()), cl)
     changed = ('gen = "%s"' % gen) not in old
     if changed:
         with open(path, 'w', encoding='utf-8', newline='\n') as f:
