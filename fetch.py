@@ -48,10 +48,12 @@ SIDES = ('Horde', 'Neutral')
 # L'HV Alliance, en lecture seule pour juger la commune (decide le 2026-12-04) : un Horde
 # n'achete pas a la commune plus cher qu'a son HV ; une annonce plus chere ne se vend
 # qu'a un Alliance, qui la compare a SON HV. Son prix le plus bas est donc le plafond
-# de la commune. Ni ventes, ni historique publie : le prix le plus bas et la quantite
-# du moment, et le prix habituel (mediane des prix bas du jour, KEEP_DAYS jours), pour
-# les seuls objets en vente ou vendus a la commune. Numero releve par la communaute
-# (invisible en jeu pour un Horde).
+# de la commune. Le prix le plus bas et la quantite du moment, et le prix habituel (mediane
+# des prix bas du jour, KEEP_DAYS jours), pour les seuls objets en vente ou vendus a la
+# commune. Depuis le 2026-12-12 (decision de l'utilisateur) : aussi ses prix bas de chaque
+# jour (lows), ses ventes (sales, meme methode que les HV suivies) et sa couverture (cov),
+# au meme format que les HV suivies. Numero releve par la communaute (invisible en jeu
+# pour un Horde).
 OTHERS = {'PvP': (('Alliance', 110),)}
 
 
@@ -399,8 +401,9 @@ def median_low(days, day):
     return vals[len(vals) // 2] if vals else 0
 
 
-def others_lua(others, rs, wanted, day):
-    """Les HV de l'autre faction : 'id:prix bas:quantite;' et 'id:habituel;', objets de wanted seulement."""
+def others_lua(others, rs, wanted, day, now=None):
+    """Les HV de l'autre faction : 'id:prix bas:quantite;' et 'id:habituel;', puis (2026-12-12) les prix bas
+    de chaque jour, les ventes et la couverture, au format des HV suivies ; objets de wanted seulement."""
     out = []
     for key, o in sorted(others.items()):
         if not key.startswith(rs + '-'):
@@ -413,7 +416,15 @@ def others_lua(others, rs, wanted, day):
             m = median_low(days, day) if iid in wanted else 0
             if m > 0:
                 usual.append('%s:%d;' % (iid, m))
-        out.append('["%s"] = { id = %d, at = %d, items = "%s", usual = "%s" },' % (key, o['id'], o['at'], snap, ''.join(usual)))
+        lw = []
+        for iid, days in sorted((o.get('lows') or {}).items(), key=lambda kv: int(kv[0])):
+            kept = sorted((int(d), p) for d, p in days.items() if int(d) > day - KEEP_DAYS) if iid in wanted else []
+            if kept:
+                lw.append('%s=%s;' % (iid, ','.join('%d:%d' % dp for dp in kept)))
+        sales = {iid: s for iid, s in (o.get('sales') or {}).items() if iid in wanted}
+        out.append('["%s"] = { id = %d, at = %d, items = "%s", usual = "%s", lows = "%s", cov = "%s", sales = "%s" },'
+                   % (key, o['id'], o['at'], snap, ''.join(usual), ''.join(lw), cov_string(o.get('cov') or {}, day),
+                      sales_string(sales, o.get('since'), now or o['at'])))
     return out
 
 
@@ -440,9 +451,27 @@ def lua_file(rs, houses, lows, now, sales=None, since=None, cov=None, prof=None,
         out.append('act = "%s",' % act_string((act or {}).get(key, {}), day))
         out.append('sales = "%s" },' % sales_string((sales or {}).get(key, {}), (since or {}).get(key), now))
     out.append('}, others = {')
-    out.extend(others_lua(others or {}, rs, wanted or set(), day))
+    out.extend(others_lua(others or {}, rs, wanted or set(), day, now))
     out.append('} }')
     return '\n'.join(out) + '\n'
+
+
+def load_prev(hid):
+    """Les annonces de la photo precedente d'un hotel (norm_listing) et son heure ; (None, None) sans."""
+    prev_path = os.path.join(OUT, 'prev-%d.json.gz' % hid)
+    if not os.path.exists(prev_path):
+        return None, None
+    try:
+        with gzip.open(prev_path, 'rt') as f:
+            pv = json.load(f)
+        return {k: norm_listing(v, pv['at']) for k, v in pv['l'].items()}, pv['at']
+    except (OSError, ValueError, KeyError):
+        return None, None
+
+
+def save_prev(hid, at, cur):
+    with gzip.open(os.path.join(OUT, 'prev-%d.json.gz' % hid), 'wt') as f:
+        json.dump({'at': at, 'l': cur}, f, separators=(',', ':'))
 
 
 def run(fetch=fetch_house, tok=None, state_path=None):
@@ -515,7 +544,7 @@ def run(fetch=fetch_house, tok=None, state_path=None):
         for side, hid in OTHERS.get(rs, ()):
             key = '%s-%s' % (rs, side)
             try:
-                items, at, _ = fetch(rs, hid, tok)
+                items, at, listings = fetch(rs, hid, tok)
             except Exception as e:
                 log('%s (hotel %d) : erreur : %s' % (key, hid, e))
                 continue
@@ -523,6 +552,17 @@ def run(fetch=fetch_house, tok=None, state_path=None):
                 log('%s (hotel %d) : vide' % (key, hid))
                 continue
             o = others.setdefault(key, {})
+            # (2026-12-12) ses ventes d'une photo a l'autre, comme les HV suivies
+            prev, prev_at = load_prev(hid)
+            if prev_at != at:
+                cur = with_windows(prev, listings, at)
+                oc = o.setdefault('cov', {})
+                oc[str(at // 86400)] = oc.get(str(at // 86400), 0) + 1
+                r = track_sales(prev, prev_at, cur, at, o.setdefault('sales', {}))
+                o.setdefault('since', at)
+                if r:
+                    log('%s : %d vente(s), %d expiration(s), %d retrait(s) depuis %d min' % (key, r[0], r[1], r[2], (at - prev_at) // 60))
+                save_prev(hid, at, cur)
             o['id'], o['at'] = hid, at
             o['items'] = {str(k): v for k, v in items.items()}
             ol, d = o.setdefault('lows', {}), str(at // 86400)
@@ -543,6 +583,10 @@ def run(fetch=fetch_house, tok=None, state_path=None):
         for d in [d for d in hc if int(d) <= day - KEEP_DAYS]:
             del hc[d]
     for o in others.values():
+        prune_sales(o.get('sales') or {}, day)
+        oc = o.get('cov') or {}
+        for d in [d for d in oc if int(d) <= day - KEEP_DAYS]:
+            del oc[d]
         ol = o.get('lows') or {}
         for iid in list(ol):
             ol[iid] = {d: p for d, p in ol[iid].items() if int(d) > day - KEEP_DAYS}
@@ -565,7 +609,8 @@ def run(fetch=fetch_house, tok=None, state_path=None):
     for name in os.listdir(OUT):
         prev_m = re.match(r'^prev-(\d+)\.json\.gz$', name)
         data_m = re.match(r'^Data-(\w+)\.lua$', name)
-        stale = (prev_m and int(prev_m.group(1)) not in active.values()) or (data_m and data_m.group(1) not in RULESETS)
+        kept_ids = set(active.values()) | {hid for rs in RULESETS for _, hid in OTHERS.get(rs, ())}
+        stale = (prev_m and int(prev_m.group(1)) not in kept_ids) or (data_m and data_m.group(1) not in RULESETS)
         if stale:
             os.remove(os.path.join(OUT, name))
             log('purge : %s' % name)

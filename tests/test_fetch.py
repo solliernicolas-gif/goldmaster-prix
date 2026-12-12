@@ -91,7 +91,7 @@ class Pipeline(unittest.TestCase):
         json.dump(state, open(os.path.join(self.tmp, 'state.json'), 'w'))
         self.run_once()
         left = sorted(os.listdir(self.tmp))
-        self.assertEqual(left, ['Data-PvP.lua', 'prev-113.json.gz', 'prev-116.json.gz', 'state.json'])
+        self.assertEqual(left, ['Data-PvP.lua', 'prev-110.json.gz', 'prev-113.json.gz', 'prev-116.json.gz', 'state.json'])  # 110 : l'Alliance, ses ventes (2026-12-12)
         st = json.load(open(os.path.join(self.tmp, 'state.json')))
         for table in ('lows', 'snap', 'sales', 'since', 'cov'):
             self.assertTrue(all(k.startswith('PvP-') for k in st[table]), table + ' ne garde que le PvP')
@@ -120,12 +120,14 @@ class Pipeline(unittest.TestCase):
 
 
 class Alliance(unittest.TestCase):
-    """L'HV Alliance (110) : lue seulement, publiee a part (others), pour les objets de la commune."""
+    """L'HV Alliance (110) : lue seulement, publiee a part (others), pour les objets de la commune ; depuis le
+    2026-12-12 (decision de l'utilisateur) avec ses prix bas de chaque jour, ses ventes et sa couverture."""
     def setUp(self):
         self.tmp = tempfile.mkdtemp()
         fetch.OUT = self.tmp
         self.t0 = int(time.time())
         self.broken = False
+        self.alliance = {'a1': (2589, 3, 8000, 3), 'a2': (9999, 1, 500, 3)}
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -135,7 +137,7 @@ class Alliance(unittest.TestCase):
             if self.broken:
                 raise RuntimeError('panne')
             # 2589 : en vente a la commune ; 9999 : jamais vu a la commune
-            return {2589: (8000, 3), 9999: (500, 1)}, self.t0, {}
+            return {2589: (8000, 3), 9999: (500, 1)}, self.t0, self.alliance
         items = {2589: (5000, 2)} if hid == 116 else {2589: (4000, 7), 9999: (100, 1)}
         return items, self.t0, {'1': (2589, 2, 5000, 3)}
 
@@ -147,10 +149,25 @@ class Alliance(unittest.TestCase):
         (ok, new), lua = self.run_once()
         self.assertEqual((ok, new), (2, 2), "l'Alliance ne compte ni dans ok ni dans new")
         self.assertIn('}, others = {', lua)
-        self.assertIn('["PvP-Alliance"] = { id = 110, at = %d, items = "2589:8000:3;", usual = "2589:8000;" },' % self.t0, lua)
+        day = self.t0 // 86400
+        self.assertIn('["PvP-Alliance"] = { id = 110, at = %d, items = "2589:8000:3;", usual = "2589:8000;", lows = "2589=%d:8000;", cov = "%d:1", sales = "" },'
+                      % (self.t0, day, day), lua)
         houses = lua.split('others = {')[0]
         self.assertNotIn('PvP-Alliance', houses, "pas dans houses : l'import de GoldMaster ne la prend pas pour une HV suivie")
-        self.assertFalse(any(n.startswith('prev-110') for n in os.listdir(self.tmp)), 'pas de suivi des ventes')
+        self.assertTrue(os.path.exists(os.path.join(self.tmp, 'prev-110.json.gz')), 'ses annonces gardees pour suivre ses ventes')
+
+    def test_sales_tracked_like_the_followed_houses(self):
+        self.run_once()
+        # une heure plus tard : l'annonce de 2589 a disparu avant sa fin (vendue), celle de 9999 aussi (hors commune)
+        self.t0 += 3600
+        self.alliance = {}
+        _, lua = self.run_once()
+        other = lua.split('others = {')[1]
+        m = re.search(r'sales = "([^"]*)"', other)
+        self.assertTrue(m and m.group(1).startswith('2589=1,3,0,1,8000,8000,8000,%d,' % self.t0), 'la vente de 2589 publiee (%s)' % (m and m.group(1)))
+        self.assertNotIn('9999=', m.group(1), 'les objets jamais vus a la commune ne sont pas publies')
+        st = json.load(open(os.path.join(self.tmp, 'state.json')))
+        self.assertIn('9999', st['others']['PvP-Alliance']['sales'], "l'etat les garde tous (un objet peut arriver a la commune)")
 
     def test_usual_is_the_median_of_daily_lows(self):
         day = self.t0 // 86400

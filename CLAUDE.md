@@ -5,6 +5,7 @@ Ce dépôt collecte toutes les heures, sans PC allumé (GitHub Actions), les pri
 ## Ce qui ne change pas sans décision de l'utilisateur
 Protégé par `tests/test_fetch.py` et `tests/test_ventes.py` (à lancer à la main avant de pousser).
 - Serveur JcJ (`RULESETS`), 2 HV : Horde (113) et commune (116).
+- HV Alliance (110, `OTHERS`) : lue sans être suivie, publiée à part dans `others` (pas dans `houses`), seulement pour les objets vus à la commune : prix bas et quantité du moment, prix habituel, et depuis le 2026-12-12 (décision de l'utilisateur) ses prix bas par jour (`lows`), ses ventes (`sales`, même méthode que les HV suivies, `prev-110.json.gz`) et sa couverture (`cov`).
 - 14 jours glissants (`KEEP_DAYS`) : GoldMaster est calibré dessus.
 - Le workflow se relance lui-même (job `relais`) ; on ne supprime ni `relais`, ni `workflow_dispatch`, ni le `push` sur `fetch.py` / `prix.yml`.
 - On ne publie que s'il y a une photo nouvelle ; `push --force` vers `data` (prix) et `recettes` (recettes) SEULEMENT, jamais vers `main`.
